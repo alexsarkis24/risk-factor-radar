@@ -33,7 +33,7 @@ Examples from the latest filings (as of December 2026):
 You need Python 3.10+ and a Mistral API key (the free "Experiment" plan at [console.mistral.ai](https://console.mistral.ai) is enough).
 
 ```bash
-git clone https://github.com/<your-username>/risk-factor-radar.git
+git clone https://github.com/alexsarkis24/risk-factor-radar.git
 cd risk-factor-radar
 pip install -r requirements.txt
 cp .env.example .env        # then add your MISTRAL_API_KEY and SEC_USER_AGENT
