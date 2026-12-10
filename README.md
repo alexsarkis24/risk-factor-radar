@@ -1,5 +1,7 @@
 # Risk Factor Radar
 
+[![tests](https://github.com/alexsarkis24/risk-factor-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/alexsarkis24/risk-factor-radar/actions/workflows/tests.yml)
+
 **What changed in a company's 10-K risk factors this year, ranked by how much it matters, with a cited source for every claim.**
 
 ![Risk Factor Radar screenshot](docs/screenshot.png)
@@ -18,7 +20,7 @@ Type a ticker. The app:
 2. Pulls out the Risk Factors section and splits it into individual risks.
 3. Matches each risk to last year's version and labels it **new**, **removed**, **modified** or **unchanged**.
 4. Sends only the changed text to an LLM, which returns a one-line summary, a severity score from 1 to 5, the direction of the risk (higher, lower or neutral) and a supporting quote.
-5. Checks that each quote appears word for word in the filing. Quotes that don't match are flagged, so you know which judgments to double-check.
+5. Checks that each quote appears word for word in the text that changed. Quotes that don't match are flagged, so you know which judgments to double-check.
 6. Shows a ranked table, a redline of the old and new text for any risk, and a downloadable Markdown memo.
 
 ![Detail view with verified quote and redline](docs/detail.png)
@@ -100,7 +102,7 @@ app.py      Streamlit UI
 
 - **The LLM only judges; Python does the diffing.** Finding what changed is a deterministic text problem, so it is done with Python's built-in `difflib` and word overlap. It is free, fast, testable and gives the same answer every time. The LLM is used only for the part that needs judgment: does this change matter, and why?
 - **Send less text.** The model sees only the sentences that were added or removed, not the full 60-page filing. A typical company needs 8 to 25 short calls and roughly 10,000 to 30,000 input tokens (JPMorgan, which rewrote almost everything, is about 70,000). On Mistral Small that is around one cent or less per company at list prices when this was written; check current pricing.
-- **Every claim points at its source.** The model must quote a sentence from the filing, and the code checks the quote exists. This is a cheap guard against hallucination, and it lets a reader verify any judgment in one click. Across the six test companies, 133 of 134 quotes matched the filing word for word. The one that failed was a real catch: the model had stitched two NVIDIA sentences into one, and the app flags it.
+- **Every claim points at its source.** The model must quote a sentence, and the code checks that the quote appears word for word in the text that changed (the added sentences, or the removed ones for a dropped risk). A sentence that was in both years' filings doesn't count as evidence of a change. This is a cheap guard against hallucination, and it lets a reader verify any judgment in one click. Across nine companies, 179 of 181 quotes passed. Both failures were real catches: the model stitched two NVIDIA sentences into one and reworded a Ford sentence, and the app flags both.
 - **Graceful failure.** If the LLM call fails (bad key, no credit, outage) the app stops calling it and still shows the full diff, with a warning.
 - **No SDKs or frameworks.** LLM calls are plain `requests.post` calls, so the full request is visible in about 40 lines. Dependencies are `requests`, `beautifulsoup4`, `python-dotenv`, `streamlit`, `pandas` (for table colouring) and `pytest`.
 - **Caching.** Filings and LLM answers are cached on disk, so re-running a ticker is instant and costs nothing. That also makes demos reliable.

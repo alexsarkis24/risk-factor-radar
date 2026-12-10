@@ -148,7 +148,7 @@ st.dataframe(
         "What changed": st.column_config.TextColumn(width="large"),
         "Direction": st.column_config.TextColumn(width="small"),
         "Quote": st.column_config.TextColumn(width="small", help="Verified = the LLM's "
-                                             "quote was found word for word in the filing"),
+                                             "quote was found word for word in the changed text"),
         "Category": st.column_config.TextColumn(width="medium"),
     },
 )
@@ -176,8 +176,8 @@ if chosen.get("summary"):
     right.markdown(f"**What changed:** {chosen['summary']}  \n"
                    f"**Why it matters:** {chosen['why_it_matters']}")
 
-    note = ("Found word for word in the filing." if chosen["quote_verified"] else
-            "Not found in the filing. Treat this judgment with caution.")
+    note = ("Found word for word in the text that changed." if chosen["quote_verified"] else
+            "Not found in the text that changed. Treat this judgment with caution.")
     st.markdown(
         f"<div style='border-left:3px solid {COLORS[verified]};padding:8px 14px;"
         f"margin:8px 0 16px 0;background:#f8fafc'>"

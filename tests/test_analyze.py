@@ -5,8 +5,11 @@ import pytest
 from radar.analyze import parse_reply, quote_is_verified
 
 CHANGE = {
-    "new_text": "We now rely on a single foundry in Taiwan for all advanced chips. Costs may rise.",
-    "old_text": "We rely on several foundries for our chips.",
+    "new_text": "Our chips are complex to make. We now rely on a single foundry in Taiwan "
+                "for all advanced chips. Costs may rise.",
+    "old_text": "Our chips are complex to make. We rely on several foundries for our chips.",
+    "added": ["We now rely on a single foundry in Taiwan for all advanced chips."],
+    "removed": ["We rely on several foundries for our chips."],
 }
 
 
@@ -38,4 +41,15 @@ def test_too_short_quote_is_not_verified():
 
 
 def test_diff_marker_copied_from_prompt_is_ignored():
-    assert quote_is_verified("- We rely on several foundries for our chips.", CHANGE)
+    assert quote_is_verified("+ We now rely on a single foundry in Taiwan for all advanced chips.",
+                             CHANGE)
+
+
+def test_unchanged_sentence_is_not_evidence_of_a_change():
+    # This sentence is in the filing, but it was there both years.
+    assert not quote_is_verified("Our chips are complex to make.", CHANGE)
+
+
+def test_removed_risk_is_checked_against_removed_text():
+    removed_risk = {"added": [], "removed": ["Our pending acquisition of Acme may not close."]}
+    assert quote_is_verified("Our pending acquisition of Acme may not close.", removed_risk)

@@ -57,13 +57,18 @@ def normalize(text):
 
 
 def quote_is_verified(quote, change):
-    """True if the quote appears word for word in this year's or last year's text."""
+    """True if the quote appears word for word in the text that CHANGED.
+
+    The evidence must come from the added sentences (or the removed ones when
+    nothing was added). A sentence that was there both years cannot be
+    evidence of a change, even though it is in the filing.
+    """
     # Drop the "+ " / "- " diff markers the model sometimes copies from the prompt.
     quote = normalize(quote).lstrip("+- ").strip('"').rstrip(".")
     if len(quote) < 20:
         return False
-    source = normalize(change["new_text"] + " " + change["old_text"])
-    return quote in source
+    changed_text = " ".join(change["added"] or change["removed"])
+    return quote in normalize(changed_text)
 
 
 def parse_reply(reply):
@@ -100,15 +105,16 @@ def analyze_change(company, change):
     prompt = build_prompt(company, change)
     path = _cache_path(prompt)
     if path.exists():
-        return json.loads(path.read_text())
+        result = json.loads(path.read_text())
+    else:
+        reply = llm.ask(SYSTEM_PROMPT, prompt)  # may raise llm.LLMError
+        try:
+            result = parse_reply(reply)
+        except (ValueError, KeyError, TypeError) as error:
+            return {"error": f"Could not parse the LLM reply ({error})."}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(result))
 
-    reply = llm.ask(SYSTEM_PROMPT, prompt)  # may raise llm.LLMError
-    try:
-        result = parse_reply(reply)
-    except (ValueError, KeyError, TypeError) as error:
-        return {"error": f"Could not parse the LLM reply ({error})."}
-
+    # The check runs every time (not cached), so improving it needs no new LLM calls.
     result["quote_verified"] = quote_is_verified(result["evidence_quote"], change)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result))
     return result
