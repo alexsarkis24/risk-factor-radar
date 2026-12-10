@@ -1,0 +1,12 @@
+# secrets
+.env
+
+# cached SEC filings (re-downloadable)
+data/cache/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
