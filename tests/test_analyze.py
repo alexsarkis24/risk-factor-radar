@@ -35,3 +35,7 @@ def test_paraphrased_quote_is_not_verified():
 
 def test_too_short_quote_is_not_verified():
     assert not quote_is_verified("Costs may rise", CHANGE)
+
+
+def test_diff_marker_copied_from_prompt_is_ignored():
+    assert quote_is_verified("- We rely on several foundries for our chips.", CHANGE)

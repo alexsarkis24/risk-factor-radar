@@ -135,8 +135,8 @@ chosen = changes[labels.index(st.selectbox("Pick a risk factor", labels))]
 
 if chosen.get("summary"):
     left, right = st.columns([1, 2])
-    left.metric("Severity", f"{chosen['severity']} / 5",
-                DIRECTION_LABEL.get(chosen["direction"], ""), delta_color="off")
+    left.metric("Severity", f"{chosen['severity']} / 5")
+    left.caption(f"Risk direction: {DIRECTION_LABEL.get(chosen['direction'], '')}")
     right.markdown(f"**What changed:** {chosen['summary']}  \n"
                    f"**Why it matters:** {chosen['why_it_matters']}")
     if chosen["quote_verified"]:

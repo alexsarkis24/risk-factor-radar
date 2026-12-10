@@ -21,12 +21,15 @@ Type a ticker. The app:
 5. Checks that each quote appears word for word in the filing. Quotes that don't match are flagged, so you know which judgments to double-check.
 6. Shows a ranked table, a redline of the old and new text for any risk, and a downloadable Markdown memo.
 
+![Detail view with verified quote and redline](docs/detail.png)
+
 Examples from the latest filings (as of December 2026):
 
 - **Boeing** removed its "pending acquisition of Spirit AeroSystems" risk after the deal closed.
 - **Tesla** added new risks about its Optimus humanoid robots and its 2025 CEO Performance Award, and dropped a risk about ESG scrutiny.
-- **NVIDIA** added a new risk: "Commercial arrangements expose us to counterparty risks."
-- **Apple** added a separate risk on artificial intelligence.
+- **NVIDIA** added a new risk, "Commercial arrangements expose us to counterparty risks", and expanded its investment risk with: "There is no assurance that we will enter into an investment and partnership agreement with OpenAI or that a transaction will be completed."
+- **Boeing** added detail on $8.4 billion of losses on the 777X program and on two major strikes in 2024 and 2025.
+- **Apple** and **MercadoLibre** each added a new, stand-alone risk factor on artificial intelligence.
 
 ## How to run it
 
@@ -86,7 +89,7 @@ app.py      Streamlit UI
 
 - **The LLM only judges; Python does the diffing.** Finding what changed is a deterministic text problem, so it is done with Python's built-in `difflib` and word overlap. It is free, fast, testable and gives the same answer every time. The LLM is used only for the part that needs judgment: does this change matter, and why?
 - **Send less text.** The model sees only the sentences that were added or removed, not the full 60-page filing. A typical company needs 8 to 25 short calls and roughly 10,000 to 30,000 input tokens (JPMorgan, which rewrote almost everything, is about 70,000). On Mistral Small that is around one cent or less per company at list prices when this was written; check current pricing.
-- **Every claim points at its source.** The model must quote a sentence from the filing, and the code checks the quote exists. This is a cheap guard against hallucination, and it lets a reader verify any judgment in one click.
+- **Every claim points at its source.** The model must quote a sentence from the filing, and the code checks the quote exists. This is a cheap guard against hallucination, and it lets a reader verify any judgment in one click. Across the six test companies, 133 of 134 quotes matched the filing word for word. The one that failed was a real catch: the model had stitched two NVIDIA sentences into one, and the app flags it.
 - **Graceful failure.** If the LLM call fails (bad key, no credit, outage) the app stops calling it and still shows the full diff, with a warning.
 - **No SDKs or frameworks.** LLM calls are plain `requests.post` calls, so the full request is visible in about 40 lines. Dependencies are `requests`, `beautifulsoup4`, `python-dotenv`, `streamlit` and `pytest`.
 - **Caching.** Filings and LLM answers are cached on disk, so re-running a ticker is instant and costs nothing. That also makes demos reliable.
@@ -96,7 +99,7 @@ app.py      Streamlit UI
 
 - **Heading detection relies on formatting.** Risk headings are found by looking for paragraphs written entirely in bold or italics. This works for all the companies I tested (NVIDIA, Boeing, Tesla, Apple, MercadoLibre, JPMorgan) but will fail for a filer that formats its headings differently. The app shows a clear error when that happens.
 - **Heavily rewritten risks can look like a removal plus an addition.** Matching uses heading similarity and word overlap. When a company rewrites both the heading and the body of a risk (JPMorgan did this for several risks in its latest 10-K), the tool may label it "removed" and "new" instead of "modified".
-- **Severity is an LLM judgment, not a fact.** Temperature is set to 0 and the rubric is written into the prompt, but two models can still disagree. The quote check verifies the evidence, not the conclusion.
+- **Severity is an LLM judgment, not a fact.** Temperature is set to 0 and the rubric is written into the prompt, but two models can still disagree. The quote check verifies the evidence, not the conclusion. The model also leans toward calling changes "higher" risk, because companies mostly add text to this section; a removed or softened risk is rarer and gets less attention.
 - **10-K only.** It does not read 10-Qs (which only list changes to risk factors), 20-Fs from foreign issuers, or 8-Ks.
 - **No evaluation set yet.** I checked the output by hand for six companies. A proper evaluation would compare the tool's labels with an analyst's labels across many filings.
 

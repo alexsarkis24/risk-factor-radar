@@ -58,7 +58,8 @@ def normalize(text):
 
 def quote_is_verified(quote, change):
     """True if the quote appears word for word in this year's or last year's text."""
-    quote = normalize(quote).strip('"').rstrip(".")
+    # Drop the "+ " / "- " diff markers the model sometimes copies from the prompt.
+    quote = normalize(quote).lstrip("+- ").strip('"').rstrip(".")
     if len(quote) < 20:
         return False
     source = normalize(change["new_text"] + " " + change["old_text"])
