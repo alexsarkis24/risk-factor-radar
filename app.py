@@ -3,18 +3,43 @@
 import html
 from difflib import SequenceMatcher
 
+import pandas as pd
 import streamlit as st
 
 from radar.edgar import EdgarError
 from radar.extract import ExtractionError
 from radar.report import build_memo, run_radar
 
-st.set_page_config(page_title="Risk Factor Radar", page_icon="📡", layout="wide")
+st.set_page_config(page_title="Risk Factor Radar", layout="wide")
 
-STATUS_LABEL = {"new": "🆕 New", "removed": "🗑️ Removed", "modified": "✏️ Modified",
-                "unchanged": "Unchanged"}
-DIRECTION_LABEL = {"higher": "▲ higher", "lower": "▼ lower", "neutral": "• neutral"}
 EXAMPLES = ["NVDA", "BA", "TSLA", "AAPL", "MELI"]
+
+# One muted colour per label, used in the table and the detail view.
+COLORS = {
+    "New": "#1f4e79",         # navy
+    "Removed": "#64748b",     # slate
+    "Modified": "#a16207",    # ochre
+    "Unchanged": "#94a3b8",   # light slate
+    "Higher": "#9f1239",      # crimson
+    "Lower": "#15803d",       # forest green
+    "Neutral": "#64748b",
+    "Verified": "#15803d",
+    "Unverified": "#9f1239",
+}
+
+
+def color_text(label):
+    """Pandas Styler rule: colour a table cell by its label."""
+    color = COLORS.get(label)
+    return f"color: {color}; font-weight: 600" if color else ""
+
+
+def badge(label, text=None):
+    """A small coloured tag, e.g. badge("Higher", "Higher risk")."""
+    color = COLORS.get(label, "#64748b")
+    return (f"<span style='color:{color};border:1px solid {color};border-radius:4px;"
+            f"padding:2px 8px;margin-right:6px;font-size:0.85em;font-weight:600'>"
+            f"{html.escape(text or label)}</span>")
 
 
 def highlight_diff(old, new):
@@ -44,7 +69,7 @@ def run_example():
 # ---------- Sidebar: inputs ----------
 st.session_state.setdefault("ticker_input", "NVDA")
 with st.sidebar:
-    st.header("📡 Risk Factor Radar")
+    st.header("Risk Factor Radar")
     st.caption("What changed in a company's 10-K risk factors this year, ranked by how "
                "much it matters.")
     ticker = st.text_input("US ticker", key="ticker_input").strip()
@@ -93,6 +118,8 @@ m4.metric("Unchanged", counts["unchanged"])
 if result["llm_error"]:
     st.warning(f"LLM step stopped: {result['llm_error']}  \nThe diff below is still "
                "accurate; severity scores are missing.")
+for warning in result.get("warnings", []):
+    st.warning(warning)
 
 # ---------- Ranked table ----------
 changes = [c for c in result["changes"] if show_unchanged or c["status"] != "unchanged"]
@@ -100,17 +127,19 @@ rows = []
 for c in changes:
     rows.append({
         "Severity": c["severity"] or None,
-        "Change": STATUS_LABEL[c["status"]],
+        "Change": c["status"].capitalize(),
         "Risk factor": c["heading"],
         "What changed": c.get("summary", c.get("error", "")),
-        "Direction": DIRECTION_LABEL.get(c.get("direction"), ""),
-        "Quote": {True: "✅", False: "⚠️"}.get(c.get("quote_verified"), ""),
+        "Direction": c.get("direction", "").capitalize(),
+        "Quote": {True: "Verified", False: "Unverified"}.get(c.get("quote_verified"), ""),
         "Category": c["category"],
     })
 
+table = pd.DataFrame(rows).style.map(color_text, subset=["Change", "Direction", "Quote"])
+
 st.subheader("Changes ranked by severity")
 st.dataframe(
-    rows, width="stretch", hide_index=True,
+    table, width="stretch", hide_index=True,
     column_config={
         "Severity": st.column_config.ProgressColumn(min_value=0, max_value=5, format="%d",
                                                     width="small"),
@@ -118,8 +147,8 @@ st.dataframe(
         "Risk factor": st.column_config.TextColumn(width="large"),
         "What changed": st.column_config.TextColumn(width="large"),
         "Direction": st.column_config.TextColumn(width="small"),
-        "Quote": st.column_config.TextColumn(width="small", help="✅ = quote found word "
-                                             "for word in the filing"),
+        "Quote": st.column_config.TextColumn(width="small", help="Verified = the LLM's "
+                                             "quote was found word for word in the filing"),
         "Category": st.column_config.TextColumn(width="medium"),
     },
 )
@@ -134,16 +163,30 @@ labels = [f"{i + 1}. [{c['status']}] {c['heading'][:110]}" for i, c in enumerate
 chosen = changes[labels.index(st.selectbox("Pick a risk factor", labels))]
 
 if chosen.get("summary"):
-    left, right = st.columns([1, 2])
+    direction = chosen["direction"].capitalize()
+    verified = "Verified" if chosen["quote_verified"] else "Unverified"
+    st.markdown(
+        badge(chosen["status"].capitalize())
+        + badge(direction, f"{direction} risk")
+        + badge(verified, "Quote verified" if chosen["quote_verified"] else "Quote not found"),
+        unsafe_allow_html=True,
+    )
+    left, right = st.columns([1, 3])
     left.metric("Severity", f"{chosen['severity']} / 5")
-    left.caption(f"Risk direction: {DIRECTION_LABEL.get(chosen['direction'], '')}")
     right.markdown(f"**What changed:** {chosen['summary']}  \n"
                    f"**Why it matters:** {chosen['why_it_matters']}")
-    if chosen["quote_verified"]:
-        st.success(f"✅ Quote found word for word in the filing:  \n“{chosen['evidence_quote']}”")
-    else:
-        st.warning(f"⚠️ Could not find this quote in the filing, so treat the judgment "
-                   f"with caution:  \n“{chosen['evidence_quote']}”")
+
+    note = ("Found word for word in the filing." if chosen["quote_verified"] else
+            "Not found in the filing. Treat this judgment with caution.")
+    st.markdown(
+        f"<div style='border-left:3px solid {COLORS[verified]};padding:8px 14px;"
+        f"margin:8px 0 16px 0;background:#f8fafc'>"
+        f"<div style='font-size:0.8em;color:{COLORS[verified]};font-weight:600'>"
+        f"EVIDENCE · {note}</div>"
+        f"<div style='font-style:italic;margin-top:4px'>“{html.escape(chosen['evidence_quote'])}”"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
 
 st.markdown("**Redline: last year → this year** (red = removed, green = added)")
 with st.container(height=420):

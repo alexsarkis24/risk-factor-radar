@@ -11,6 +11,7 @@ from radar.extract import extract_risks
 load_dotenv()  # read API keys and settings from .env
 
 STATUS_ORDER = {"new": 0, "removed": 1, "modified": 2, "unchanged": 3}
+FEW_RISKS = 10  # large companies list 15-60 risks; fewer suggests a parsing problem
 
 
 def needs_llm(change):
@@ -30,6 +31,14 @@ def run_radar(ticker, progress=None):
     report_progress(0.15, "Extracting Item 1A Risk Factors...")
     new_risks = extract_risks(new_filing["html"])
     old_risks = extract_risks(old_filing["html"])
+
+    warnings = []
+    if min(len(new_risks), len(old_risks)) < FEW_RISKS:
+        warnings.append(
+            f"Only {len(new_risks)} risks were found this year and {len(old_risks)} last "
+            "year. Most large companies list 15 or more, so this filing's formatting may "
+            "not have been read correctly. Check the results against the filing."
+        )
 
     report_progress(0.2, "Comparing risk factors year over year...")
     changes = compare(old_risks, new_risks)
@@ -58,6 +67,7 @@ def run_radar(ticker, progress=None):
         "model": f"{llm.provider_name()} / {llm.model_name()}",
         "counts": {s: sum(c["status"] == s for c in changes) for s in STATUS_ORDER},
         "llm_error": llm_error,
+        "warnings": warnings,
         "errors": sum("error" in c for c in changes),
         "changes": changes,
     }

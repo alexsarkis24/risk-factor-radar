@@ -66,3 +66,28 @@ def test_category_label_rule():
 def test_missing_section_raises_clear_error():
     with pytest.raises(ExtractionError):
         extract_risks("<html><body><div>No risk factors here.</div></body></html>")
+
+
+RUN_IN_10K = f"""
+<html><body>
+  <div><span {BOLD}>Item 1A. Risk Factors</span></div>
+  <div><span {BOLD}>Our business depends on the price of oil and natural gas</span>
+       <span>Prices are volatile and outside our control.</span></div>
+  <div>Low prices reduce our cash flow.</div>
+  <div><span {BOLD}>Our operations could be disrupted by events beyond our control</span>
+       <span>Storms and accidents can stop production.</span></div>
+  <div><span {BOLD}>Cyberattacks could disrupt our digital systems and harm our business</span>
+       <span>Attacks are increasing.</span></div>
+  <div>Filler paragraph one.</div>
+  <div>Filler paragraph two.</div>
+  <div><span {BOLD}>Item 1B. Unresolved Staff Comments</span></div>
+</body></html>
+"""
+
+
+def test_run_in_headings_are_split_from_their_body():
+    risks = extract_risks(RUN_IN_10K)
+    assert len(risks) == 3
+    assert risks[0]["heading"] == "Our business depends on the price of oil and natural gas"
+    assert risks[0]["body"].startswith("Prices are volatile")
+    assert "Low prices reduce our cash flow." in risks[0]["body"]

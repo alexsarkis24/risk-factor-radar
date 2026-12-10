@@ -70,7 +70,15 @@ def list_10k_filings(cik):
     """
     # The filing list changes over time, so we always download it fresh.
     data = json.loads(_get(SUBMISSIONS_URL.format(cik=cik)))
-    filings = _find_10ks(data["filings"]["recent"], cik)
+    recent = data["filings"]["recent"]
+    filings = _find_10ks(recent, cik)
+
+    # Foreign companies (e.g. TSMC, Alibaba) file a 20-F or 40-F instead.
+    if not filings and any(form in ("20-F", "40-F") for form in recent["form"]):
+        raise EdgarError(
+            f"{data['name']} is a foreign issuer that files a 20-F/40-F annual report, "
+            "not a 10-K. Only 10-K filers are supported for now."
+        )
 
     # Very active filers (e.g. big banks) only have ~1,000 filings in the
     # "recent" block; older ones live in extra pages listed under "files".

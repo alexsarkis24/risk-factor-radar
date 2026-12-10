@@ -4,9 +4,11 @@ How a 10-K is laid out (for almost every filer):
   * "Item 1A" appears twice: once in the table of contents, once as the real
     section heading. The real one is followed by the longest stretch of text
     before the next item, so we pick that one.
-  * Each individual risk starts with a heading paragraph written entirely in
-    bold and/or italics (a full sentence such as "We depend on a limited
-    number of suppliers..."). The paragraphs after it explain the risk.
+  * Each individual risk starts with a heading written in bold and/or
+    italics (a full sentence such as "We depend on a limited number of
+    suppliers..."). Usually the heading is its own paragraph; some filers
+    (Chevron, Ford, Microsoft) put it in bold at the start of the first body
+    paragraph instead. We handle both.
   * Short bold lines like "Risks Related to Our Industry" group the risks
     into categories.
 """
@@ -21,7 +23,7 @@ NEXT_ITEM = re.compile(r"^item\s*(1b|1c|2)\b", re.IGNORECASE)
 # Page furniture that shows up in the middle of the text on every page.
 PAGE_JUNK = re.compile(
     r"^(\d{1,3}|table of contents|t able of contents|page \d+|part i{1,3}|"
-    r"\d{1,3}\s*\|.*|.*\|\s*\d{1,3})$",
+    r"item 1a\.? risk factors \(continued\)|\d{1,3}\s*\|.*|.*\|\s*\d{1,3})$",
     re.IGNORECASE,
 )
 
@@ -71,12 +73,28 @@ def html_to_paragraphs(html):
             continue
 
         total = emphasized = 0
+        lead = []        # the bold/italic words at the very start of the block
+        in_lead = True
         for node in block.find_all(string=True):
             n = len(node.strip())
+            if not n:
+                continue
             total += n
-            if n and _is_emphasized(node, block):
+            if _is_emphasized(node, block):
                 emphasized += n
-        is_emphasized = total > 0 and emphasized / total >= 0.9
+                if in_lead:
+                    lead.append(node)
+            else:
+                in_lead = False
+        is_emphasized = emphasized / total >= 0.9
+
+        # Run-in heading: "<bold heading> <normal body text>" in one block.
+        # Split it into a heading paragraph and a body paragraph.
+        lead_text = clean(" ".join(lead))
+        if not is_emphasized and len(lead_text.split()) >= 8 and text.startswith(lead_text):
+            paragraphs.append((lead_text, True))
+            paragraphs.append((text[len(lead_text):].strip(), False))
+            continue
 
         # A paragraph starting in lowercase is the rest of a sentence that was
         # cut by a page break, so glue it back onto the previous paragraph.

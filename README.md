@@ -30,6 +30,17 @@ Examples from the latest filings (as of December 2026):
 - **NVIDIA** added a new risk, "Commercial arrangements expose us to counterparty risks", and expanded its investment risk with: "There is no assurance that we will enter into an investment and partnership agreement with OpenAI or that a transaction will be completed."
 - **Boeing** added detail on $8.4 billion of losses on the 777X program and on two major strikes in 2024 and 2025.
 - **Apple** and **MercadoLibre** each added a new, stand-alone risk factor on artificial intelligence.
+- **Chevron** added a new risk on its liability as general partner of Hess Midstream, and dropped specific net-zero targets in favour of broader language about its climate ambitions.
+
+## Which companies it works for
+
+I tested 34 large companies (the original six plus 28 more across tech, consumer, energy, healthcare, banks and industrials):
+
+- **28 worked**, including Microsoft, Amazon, Alphabet, Meta, Coca-Cola, Walmart, Chevron, Ford, J&J, Goldman Sachs, Bank of America, Visa, Netflix, Uber and Shopify.
+- **2 are foreign issuers** (TSMC, Alibaba). They file a 20-F instead of a 10-K, and the app says so.
+- **4 could not be read.** Pfizer labels its risks with short capitalised titles rather than sentences. Morgan Stanley and GE use a non-standard 10-K layout without the usual "Item 1A" heading. Exxon's current EDGAR record lists no 10-K filings. The app shows a clear error for each.
+
+The app also warns when a filing yields fewer than 10 risks, so a formatting problem can't pass silently as a thin result.
 
 ## How to run it
 
@@ -77,13 +88,13 @@ app.py      Streamlit UI
 
 | File | Lines | What it does |
 |---|---|---|
-| `radar/edgar.py` | ~120 | Calls the SEC's free JSON APIs and caches downloads |
-| `radar/extract.py` | ~150 | Finds Item 1A and splits it into risks using bold/italic headings |
+| `radar/edgar.py` | ~130 | Calls the SEC's free JSON APIs and caches downloads |
+| `radar/extract.py` | ~170 | Finds Item 1A and splits it into risks using bold/italic headings |
 | `radar/diff.py` | ~110 | Matches risks year over year and lists sentence-level changes |
 | `radar/llm.py` | ~90 | Plain HTTP calls to Mistral or Claude, with retries |
 | `radar/analyze.py` | ~110 | Prompt, JSON parsing, quote verification, result cache |
-| `radar/report.py` | ~100 | Runs the pipeline end to end and writes the memo |
-| `app.py` | ~150 | The Streamlit interface |
+| `radar/report.py` | ~110 | Runs the pipeline end to end and writes the memo |
+| `app.py` | ~200 | The Streamlit interface |
 
 ## Design choices
 
@@ -91,13 +102,13 @@ app.py      Streamlit UI
 - **Send less text.** The model sees only the sentences that were added or removed, not the full 60-page filing. A typical company needs 8 to 25 short calls and roughly 10,000 to 30,000 input tokens (JPMorgan, which rewrote almost everything, is about 70,000). On Mistral Small that is around one cent or less per company at list prices when this was written; check current pricing.
 - **Every claim points at its source.** The model must quote a sentence from the filing, and the code checks the quote exists. This is a cheap guard against hallucination, and it lets a reader verify any judgment in one click. Across the six test companies, 133 of 134 quotes matched the filing word for word. The one that failed was a real catch: the model had stitched two NVIDIA sentences into one, and the app flags it.
 - **Graceful failure.** If the LLM call fails (bad key, no credit, outage) the app stops calling it and still shows the full diff, with a warning.
-- **No SDKs or frameworks.** LLM calls are plain `requests.post` calls, so the full request is visible in about 40 lines. Dependencies are `requests`, `beautifulsoup4`, `python-dotenv`, `streamlit` and `pytest`.
+- **No SDKs or frameworks.** LLM calls are plain `requests.post` calls, so the full request is visible in about 40 lines. Dependencies are `requests`, `beautifulsoup4`, `python-dotenv`, `streamlit`, `pandas` (for table colouring) and `pytest`.
 - **Caching.** Filings and LLM answers are cached on disk, so re-running a ticker is instant and costs nothing. That also makes demos reliable.
 - **Mistral by default.** Mistral Small is cheap, supports a JSON output mode, and is fast enough for interactive use. Claude is a one-line switch.
 
 ## Limitations
 
-- **Heading detection relies on formatting.** Risk headings are found by looking for paragraphs written entirely in bold or italics. This works for all the companies I tested (NVIDIA, Boeing, Tesla, Apple, MercadoLibre, JPMorgan) but will fail for a filer that formats its headings differently. The app shows a clear error when that happens.
+- **Heading detection relies on formatting.** Risk headings are found from bold or italic text, either as their own paragraph or at the start of a body paragraph (Chevron, Ford and Microsoft do the latter). It worked for 28 of the 34 companies I tested; see "Which companies it works for" above.
 - **Heavily rewritten risks can look like a removal plus an addition.** Matching uses heading similarity and word overlap. When a company rewrites both the heading and the body of a risk (JPMorgan did this for several risks in its latest 10-K), the tool may label it "removed" and "new" instead of "modified".
 - **Severity is an LLM judgment, not a fact.** Temperature is set to 0 and the rubric is written into the prompt, but two models can still disagree. The quote check verifies the evidence, not the conclusion. The model also leans toward calling changes "higher" risk, because companies mostly add text to this section; a removed or softened risk is rarer and gets less attention.
 - **10-K only.** It does not read 10-Qs (which only list changes to risk factors), 20-Fs from foreign issuers, or 8-Ks.
@@ -109,6 +120,7 @@ app.py      Streamlit UI
 - Support 20-F filings so it covers foreign issuers such as Latin American banks and sovereign-linked corporates.
 - Watchlist mode: check a list of tickers each day and send an alert when a new 10-K lands with a severity 4 or 5 change.
 - Use embeddings to match heavily rewritten risks better.
+- Handle the remaining layouts: a plain "Risk Factors" heading without "Item 1A" (Morgan Stanley, GE) and short title-style risk labels (Pfizer).
 - Compare a company's new risks against its peers' ("NVIDIA added counterparty risk; did AMD?").
 
 ## Data and usage notes
